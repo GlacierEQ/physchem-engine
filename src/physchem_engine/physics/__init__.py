@@ -12,12 +12,23 @@ from physchem_engine.physics.universal import (
     stumpff_c2,
     stumpff_c3,
 )
+from physchem_engine.physics.yoshida import (
+    NBodyResult,
+    integrate_nbody_yoshida4,
+    nbody_accelerations,
+    nbody_invariants,
+    yoshida4_nbody_step,
+)
 
 __all__ = [
     "IntegratorResult",
     "LagrangeCoefficients",
+    "NBodyResult",
+    "integrate_nbody_yoshida4",
     "kepler_period",
     "lagrange_coefficients",
+    "nbody_accelerations",
+    "nbody_invariants",
     "propagate_universal",
     "rk4_step",
     "solve_ivp_rk45",
@@ -25,4 +36,5 @@ __all__ = [
     "stumpff_c3",
     "two_body_trajectory",
     "velocity_verlet_step",
+    "yoshida4_nbody_step",
 ]

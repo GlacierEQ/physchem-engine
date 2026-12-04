@@ -13,6 +13,9 @@ itself.
 | Physics | adaptive RK45 via SciPy | agrees with RK4 and the analytic solution to 1e-9 |
 | Physics | two-body Kepler propagation | Earth year, lunar month, energy and angular momentum conservation |
 | Physics | Stumpff & Vallado universal Kepler propagator (`poliastro`, MIT) | Curtis Ex. 3.7, elliptic full-period return, parabolic & hyperbolic invariants |
+| Physics | 4th-order symplectic Yoshida N-body integrator (Yoshida 1990) | Figure-8 3-body choreography & Sun-Earth-Jupiter energy ($\Delta E/E_0 < 10^{-8}$) & momentum conservation |
+| Chemistry | NASA-7 GRI-3.0 thermochemistry (`Cantera/cantera`, BSD-3) | NIST-JANAF 298.15 K $H^\circ, C_p^\circ, S^\circ$ & CH4-air adiabatic flame temperature |
+| Chemistry | Chemical equilibrium Gibbs minimization (Gordon-McBride) | Exact $K_p$ for WGS, coupled 5-species methane reforming, Haber-Bosch pressure shift |
 | Chemistry | Arrhenius & Eyring transition-state kinetics (`chempy`, BSD-2) | closed-form values, CODATA $k_B/h$, temperature scaling |
 | Chemistry | Peng-Robinson cubic EOS (`thermo`, MIT) | n-hexane two-phase & subcooled liquid benchmarks ($V, H_{\text{dep}}, S_{\text{dep}}, G_{\text{dep}}$) |
 | Chemistry | Debye-Huckel & Davies electrolytes (`chempy`, BSD-2) | Atkins water 298.15 K $A_{10} \approx 0.509$, electroneutral ionic strength |

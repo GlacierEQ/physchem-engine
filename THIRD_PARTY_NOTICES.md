@@ -55,3 +55,22 @@ are permitted provided that the following conditions are met:
    this list of conditions and the following disclaimer in the documentation
    and/or other materials provided with the distribution.
 ```
+
+## 4. Cantera/cantera — GRI-Mech 3.0 NASA-7 Data (BSD-3-Clause License)
+
+- Source: https://github.com/Cantera/cantera
+- File inspected (2026-12-04): `data/gri30.yaml` (`H2`, `O2`, `H2O`, `N2`, `CO`, `CO2`, `CH4`, `NH3`, `NO`, `OH`)
+- Adapted in: `src/physchem_engine/chemistry/nasa7.py`
+- Copyright notice:
+
+```text
+Copyright (c) 2001-2009, California Institute of Technology
+Copyright (c) 2009 Sandia Corporation
+Copyright (c) 2011-2026, Cantera Developers
+All rights reserved. (BSD-3-Clause)
+```
+
+## 5. Published Scientific Standards Implemented Directly
+
+- **Yoshida, H. (1990)**, *Construction of higher order symplectic integrators*, Physics Letters A 150(5–7), 262–268 (`src/physchem_engine/physics/yoshida.py`).
+- **Gordon, S., & McBride, B. J. (1994)**, *Computer Program for Calculation of Complex Chemical Equilibrium Compositions and Applications (NASA RP-1311)* (`src/physchem_engine/chemistry/equilibrium.py`).

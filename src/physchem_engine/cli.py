@@ -13,12 +13,14 @@ import numpy as np
 
 from physchem_engine import __version__
 from physchem_engine.chemistry.eos import solve_peng_robinson
+from physchem_engine.chemistry.equilibrium import STANDARD_PRESSURE_PA, minimize_gibbs_equilibrium
 from physchem_engine.chemistry.kinetics import (
     arrhenius,
     eyring_rate,
     first_order_decay,
     half_life_first_order,
 )
+from physchem_engine.chemistry.nasa7 import evaluate_nasa7
 from physchem_engine.chemistry.stoichiometry import balance_equation, molar_mass
 from physchem_engine.chemistry.thermo import equilibrium_constant, gibbs_free_energy
 from physchem_engine.physics.kepler import MU_SUN, circular_orbit_state, kepler_period
@@ -69,6 +71,25 @@ def _add_chemistry_parsers(subparsers: argparse._SubParsersAction[argparse.Argum
     eos_parser.add_argument("--omega", type=float, required=True, help="Acentric factor (-)")
     eos_parser.add_argument("--t", type=float, required=True, help="Temperature (K)")
     eos_parser.add_argument("--p", type=float, required=True, help="Pressure (Pa)")
+
+    nasa_parser = subparsers.add_parser("nasa7", help="NASA-7 GRI-3.0 species thermodynamics")
+    nasa_parser.add_argument("species", help="Species name, e.g. H2O, CO2, CH4")
+    nasa_parser.add_argument("--t", type=float, required=True, help="Temperature (K)")
+
+    gibbs_eq_parser = subparsers.add_parser(
+        "gibbs-eq", help="Ideal-gas chemical equilibrium via Gibbs minimization"
+    )
+    gibbs_eq_parser.add_argument("--species", nargs="+", required=True, help="Candidate species")
+    gibbs_eq_parser.add_argument(
+        "--init",
+        nargs="+",
+        required=True,
+        help="Initial moles as SPECIES=MOLES pairs, e.g. CO=1 H2O=1",
+    )
+    gibbs_eq_parser.add_argument("--t", type=float, required=True, help="Temperature (K)")
+    gibbs_eq_parser.add_argument(
+        "--p", type=float, default=STANDARD_PRESSURE_PA, help="Pressure (Pa)"
+    )
 
 
 def _add_physics_parsers(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -142,6 +163,16 @@ def _cmd_decay(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def _cmd_gibbs_eq(args: argparse.Namespace) -> dict[str, Any]:
+    initial: dict[str, float] = {}
+    for token in args.init:
+        if "=" not in token:
+            raise ValueError(f"expected SPECIES=MOLES, got {token!r}")
+        sp, raw_moles = token.split("=", 1)
+        initial[sp.strip()] = float(raw_moles)
+    return asdict(minimize_gibbs_equilibrium(args.species, initial, args.t, args.p))
+
+
 HANDLERS: dict[str, Callable[[argparse.Namespace], dict[str, Any]]] = {
     "mass": lambda a: {"formula": a.formula, "molar_mass": molar_mass(a.formula)},
     "balance": lambda a: {"equation": a.equation, "coefficients": balance_equation(a.equation)},
@@ -157,6 +188,8 @@ HANDLERS: dict[str, Callable[[argparse.Namespace], dict[str, Any]]] = {
         "equilibrium_constant": equilibrium_constant(a.dg, a.t),
     },
     "eos": _cmd_eos,
+    "nasa7": lambda a: asdict(evaluate_nasa7(a.species, a.t)),
+    "gibbs-eq": _cmd_gibbs_eq,
     "orbit": _cmd_orbit,
     "propagate": _cmd_propagate,
 }

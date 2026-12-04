@@ -92,6 +92,32 @@ def test_cli_kinetics_thermo_and_orbit(capsys: pytest.CaptureFixture[str]) -> No
     prop_data = json.loads(capsys.readouterr().out)
     assert abs(prop_data["position"][0] / 1000.0 - (-3297.77)) < 2.0
 
+    assert main(["nasa7", "H2O", "--t", "298.15"]) == 0
+    nasa_data = json.loads(capsys.readouterr().out)
+    assert abs(nasa_data["enthalpy_j_mol"] - (-241_826.0)) < 500.0
+
+    assert (
+        main(
+            [
+                "gibbs-eq",
+                "--species",
+                "CO",
+                "H2O",
+                "CO2",
+                "H2",
+                "--init",
+                "CO=1",
+                "H2O=1",
+                "--t",
+                "1000",
+            ]
+        )
+        == 0
+    )
+    eq_mix_data = json.loads(capsys.readouterr().out)
+    assert eq_mix_data["element_residual"] < 1e-11
+    assert abs(eq_mix_data["total_moles"] - 2.0) < 1e-10
+
 
 def test_cli_invalid_input_returns_nonzero(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["mass", "NotAnElement99"]) == 2

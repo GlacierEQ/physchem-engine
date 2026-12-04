@@ -1,6 +1,6 @@
 [project]
 name = "physchem-engine"
-version = "0.2.0"
+version = "0.3.0"
 description = "Verified physics and chemistry numerics: integration, kinetics, transport, and thermo."
 readme = "README.md"
 authors = [
