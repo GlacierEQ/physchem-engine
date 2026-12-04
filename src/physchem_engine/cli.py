@@ -1,25 +1,31 @@
 """Command-line interface for physchem-engine."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import sys
+from collections.abc import Callable
+from dataclasses import asdict
 from typing import Any
 
+import numpy as np
+
 from physchem_engine import __version__
-from physchem_engine.chemistry.kinetics import arrhenius, first_order_decay, half_life_first_order
+from physchem_engine.chemistry.eos import solve_peng_robinson
+from physchem_engine.chemistry.kinetics import (
+    arrhenius,
+    eyring_rate,
+    first_order_decay,
+    half_life_first_order,
+)
 from physchem_engine.chemistry.stoichiometry import balance_equation, molar_mass
 from physchem_engine.chemistry.thermo import equilibrium_constant, gibbs_free_energy
 from physchem_engine.physics.kepler import MU_SUN, circular_orbit_state, kepler_period
+from physchem_engine.physics.universal import propagate_universal
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="physchem-engine",
-        description="Verified physics and chemistry numerics.",
-    )
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    subparsers = parser.add_subparsers(dest="command", required=True)
-
+def _add_chemistry_parsers(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     mass_parser = subparsers.add_parser("mass", help="Molar mass of a formula")
     mass_parser.add_argument("formula", help="Chemical formula, e.g. H2O")
 
@@ -33,6 +39,15 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     arrhenius_parser.add_argument("--t", type=float, required=True, help="Temperature (K)")
 
+    eyring_parser = subparsers.add_parser("eyring", help="Transition-state Eyring rate constant")
+    eyring_parser.add_argument(
+        "--dh", type=float, required=True, help="Activation enthalpy (J/mol)"
+    )
+    eyring_parser.add_argument(
+        "--ds", type=float, required=True, help="Activation entropy (J/(mol*K))"
+    )
+    eyring_parser.add_argument("--t", type=float, required=True, help="Temperature (K)")
+
     decay_parser = subparsers.add_parser("decay", help="First-order decay concentration")
     decay_parser.add_argument("--c0", type=float, required=True, help="Initial concentration")
     decay_parser.add_argument("--k", type=float, required=True, help="Rate constant")
@@ -44,57 +59,114 @@ def _build_parser() -> argparse.ArgumentParser:
     thermo_parser.add_argument("--s", type=float, required=True, help="Entropy (J/K)")
     thermo_parser.add_argument("--t", type=float, required=True, help="Temperature (K)")
 
+    eq_parser = subparsers.add_parser("equilibrium", help="Equilibrium constant from dG")
+    eq_parser.add_argument("--dg", type=float, required=True, help="Gibbs energy (J/mol)")
+    eq_parser.add_argument("--t", type=float, required=True, help="Temperature (K)")
+
+    eos_parser = subparsers.add_parser("eos", help="Peng-Robinson cubic equation of state")
+    eos_parser.add_argument("--tc", type=float, required=True, help="Critical temperature (K)")
+    eos_parser.add_argument("--pc", type=float, required=True, help="Critical pressure (Pa)")
+    eos_parser.add_argument("--omega", type=float, required=True, help="Acentric factor (-)")
+    eos_parser.add_argument("--t", type=float, required=True, help="Temperature (K)")
+    eos_parser.add_argument("--p", type=float, required=True, help="Pressure (Pa)")
+
+
+def _add_physics_parsers(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     kepler_parser = subparsers.add_parser("orbit", help="Kepler period for a circular orbit")
     kepler_parser.add_argument("--radius", type=float, required=True, help="Orbital radius (m)")
     kepler_parser.add_argument(
         "--mu", type=float, default=MU_SUN, help="Standard gravitational parameter (m^3/s^2)"
     )
 
-    eq_parser = subparsers.add_parser("equilibrium", help="Equilibrium constant from dG")
-    eq_parser.add_argument("--dg", type=float, required=True, help="Gibbs energy (J/mol)")
-    eq_parser.add_argument("--t", type=float, required=True, help="Temperature (K)")
+    prop_parser = subparsers.add_parser("propagate", help="Universal-variable Kepler propagation")
+    prop_parser.add_argument(
+        "--r0", type=float, nargs=3, required=True, help="Initial position (m)"
+    )
+    prop_parser.add_argument(
+        "--v0", type=float, nargs=3, required=True, help="Initial velocity (m/s)"
+    )
+    prop_parser.add_argument("--tof", type=float, required=True, help="Time of flight (s)")
+    prop_parser.add_argument(
+        "--mu", type=float, default=MU_SUN, help="Standard gravitational parameter (m^3/s^2)"
+    )
 
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="physchem-engine",
+        description="Verified physics and chemistry numerics.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    _add_chemistry_parsers(subparsers)
+    _add_physics_parsers(subparsers)
     return parser
 
 
+def _cmd_orbit(args: argparse.Namespace) -> dict[str, Any]:
+    period = kepler_period(args.radius, args.mu)
+    position, velocity = circular_orbit_state(args.radius, args.mu)
+    return {
+        "radius": args.radius,
+        "period_seconds": period,
+        "period_days": period / 86400.0,
+        "circular_speed": float((velocity**2).sum() ** 0.5),
+        "position": position.tolist(),
+    }
+
+
+def _cmd_propagate(args: argparse.Namespace) -> dict[str, Any]:
+    r0 = np.array(args.r0, dtype=np.float64)
+    v0 = np.array(args.v0, dtype=np.float64)
+    pos, vel = propagate_universal(r0, v0, args.tof, mu=args.mu)
+    return {"position": pos.tolist(), "velocity": vel.tolist()}
+
+
+def _cmd_eos(args: argparse.Namespace) -> dict[str, Any]:
+    res = solve_peng_robinson(args.tc, args.pc, args.omega, args.t, args.p)
+    return {
+        "temperature": res.temperature,
+        "pressure": res.pressure,
+        "phase": res.phase,
+        "liquid": asdict(res.liquid) if res.liquid is not None else None,
+        "vapor": asdict(res.vapor) if res.vapor is not None else None,
+    }
+
+
+def _cmd_decay(args: argparse.Namespace) -> dict[str, Any]:
+    if args.half_life:
+        return {"rate_constant": args.k, "half_life": half_life_first_order(args.k)}
+    return {
+        "time": args.t,
+        "concentration": first_order_decay(args.c0, args.k, args.t),
+    }
+
+
+HANDLERS: dict[str, Callable[[argparse.Namespace], dict[str, Any]]] = {
+    "mass": lambda a: {"formula": a.formula, "molar_mass": molar_mass(a.formula)},
+    "balance": lambda a: {"equation": a.equation, "coefficients": balance_equation(a.equation)},
+    "arrhenius": lambda a: {"temperature": a.t, "rate_constant": arrhenius(a.a, a.ea, a.t)},
+    "eyring": lambda a: {"temperature": a.t, "rate_constant": eyring_rate(a.dh, a.ds, a.t)},
+    "decay": _cmd_decay,
+    "gibbs": lambda a: {
+        "temperature": a.t,
+        "gibbs_free_energy": gibbs_free_energy(a.h, a.s, a.t),
+    },
+    "equilibrium": lambda a: {
+        "temperature": a.t,
+        "equilibrium_constant": equilibrium_constant(a.dg, a.t),
+    },
+    "eos": _cmd_eos,
+    "orbit": _cmd_orbit,
+    "propagate": _cmd_propagate,
+}
+
+
 def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
-    if args.command == "mass":
-        return {"formula": args.formula, "molar_mass": molar_mass(args.formula)}
-    if args.command == "balance":
-        return {"equation": args.equation, "coefficients": balance_equation(args.equation)}
-    if args.command == "arrhenius":
-        return {
-            "temperature": args.t,
-            "rate_constant": arrhenius(args.a, args.ea, args.t),
-        }
-    if args.command == "decay":
-        if args.half_life:
-            return {"rate_constant": args.k, "half_life": half_life_first_order(args.k)}
-        return {
-            "time": args.t,
-            "concentration": first_order_decay(args.c0, args.k, args.t),
-        }
-    if args.command == "gibbs":
-        return {
-            "temperature": args.t,
-            "gibbs_free_energy": gibbs_free_energy(args.h, args.s, args.t),
-        }
-    if args.command == "orbit":
-        period = kepler_period(args.radius, args.mu)
-        position, velocity = circular_orbit_state(args.radius, args.mu)
-        return {
-            "radius": args.radius,
-            "period_seconds": period,
-            "period_days": period / 86400.0,
-            "circular_speed": float((velocity**2).sum() ** 0.5),
-            "position": position.tolist(),
-        }
-    if args.command == "equilibrium":
-        return {
-            "temperature": args.t,
-            "equilibrium_constant": equilibrium_constant(args.dg, args.t),
-        }
-    raise AssertionError(f"unhandled command {args.command!r}")
+    handler = HANDLERS.get(args.command)
+    if handler is None:
+        raise AssertionError(f"unhandled command {args.command!r}")
+    return handler(args)
 
 
 def main(argv: list[str] | None = None) -> int:

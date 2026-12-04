@@ -3,8 +3,10 @@ import math
 import pytest
 
 from physchem_engine.chemistry.kinetics import (
+    BOLTZMANN_OVER_PLANCK,
     R_GAS,
     arrhenius,
+    eyring_rate,
     first_order_decay,
     half_life_first_order,
     half_life_second_order,
@@ -124,3 +126,20 @@ def test_decay_rejects_negative_inputs() -> None:
 def test_temperature_for_rate_rejects_target_above_prefactor() -> None:
     with pytest.raises(ValueError, match="target_rate must be below"):
         temperature_for_rate(2.0e13, 1.0e13, 50_000.0)
+
+
+def test_eyring_rate_matches_closed_form_and_validates() -> None:
+    dh, ds, temp = 75_000.0, -30.0, 298.15
+    expected = BOLTZMANN_OVER_PLANCK * temp * math.exp(ds / R_GAS - dh / (R_GAS * temp))
+    assert eyring_rate(dh, ds, temp) == pytest.approx(expected, rel=1e-12)
+    assert eyring_rate(dh, ds, 350.0) > eyring_rate(dh, ds, 298.15)
+    assert eyring_rate(2_000_000.0, 0.0, 100.0) == 0.0
+    assert math.isinf(eyring_rate(-2_000_000.0, 0.0, 100.0))
+    with pytest.raises(ValueError, match="temperature"):
+        eyring_rate(dh, ds, 0.0)
+    with pytest.raises(ValueError, match="transmission_coefficient"):
+        eyring_rate(dh, ds, temp, transmission_coefficient=0.0)
+    with pytest.raises(ValueError, match="gas_constant"):
+        eyring_rate(dh, ds, temp, gas_constant=0.0)
+    with pytest.raises(ValueError, match="finite"):
+        eyring_rate(float("nan"), ds, temp)

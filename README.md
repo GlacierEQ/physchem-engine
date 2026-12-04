@@ -12,11 +12,16 @@ itself.
 | Physics | velocity Verlet (symplectic) | energy conserved over 200 periods, drift < 1e-4 |
 | Physics | adaptive RK45 via SciPy | agrees with RK4 and the analytic solution to 1e-9 |
 | Physics | two-body Kepler propagation | Earth year, lunar month, energy and angular momentum conservation |
-| Chemistry | Arrhenius rate constant | reference values, monotonic in temperature |
+| Physics | Stumpff & Vallado universal Kepler propagator (`poliastro`, MIT) | Curtis Ex. 3.7, elliptic full-period return, parabolic & hyperbolic invariants |
+| Chemistry | Arrhenius & Eyring transition-state kinetics (`chempy`, BSD-2) | closed-form values, CODATA $k_B/h$, temperature scaling |
+| Chemistry | Peng-Robinson cubic EOS (`thermo`, MIT) | n-hexane two-phase & subcooled liquid benchmarks ($V, H_{\text{dep}}, S_{\text{dep}}, G_{\text{dep}}$) |
+| Chemistry | Debye-Huckel & Davies electrolytes (`chempy`, BSD-2) | Atkins water 298.15 K $A_{10} \approx 0.509$, electroneutral ionic strength |
 | Chemistry | first/second-order decay | analytic half-life to 1e-12 |
 | Chemistry | Gibbs free energy, `K_eq`, van 't Hoff | definition round-trips, sign transitions |
 | Chemistry | equation balancing | rational null space over ℚ; every element conserved |
 | Chemistry | molar mass | water 18.015, CO2 44.009, glucose 180.156 |
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for upstream licenses and attribution.
 
 ## Install
 
@@ -36,6 +41,9 @@ uv run physchem-engine decay --c0 2.0 --k 0.05 --t 13.86
 uv run physchem-engine orbit --radius 1.495978707e11
 uv run physchem-engine gibbs --h 50000 --s 100 --t 300
 uv run physchem-engine equilibrium --dg -20000 --t 298.15
+uv run physchem-engine eyring --dh 75000 --ds -30 --t 298.15
+uv run physchem-engine eos --tc 507.6 --pc 3025000 --omega 0.2975 --t 400 --p 1000000
+uv run physchem-engine propagate --r0 7000000 -12124000 0 --v0 2667.9 4621.0 0 --tof 3600 --mu 3.986004418e14
 ```
 
 ## Check

@@ -63,6 +63,42 @@ class FormulaError(ValueError):
     pass
 
 
+def _read_count(formula: str, index: int, error_label: str) -> tuple[int, int]:
+    digits_start = index
+    length = len(formula)
+    while index < length and formula[index].isdigit():
+        index += 1
+    count = int(formula[digits_start:index]) if digits_start < index else 1
+    if count < 1:
+        raise FormulaError(f"zero {error_label} in {formula!r}")
+    return count, index
+
+
+def _merge_group(stack: list[dict[str, int]], formula: str, index: int) -> int:
+    if len(stack) == 1:
+        raise FormulaError(f"unbalanced closing bracket in {formula!r}")
+    multiplier, next_index = _read_count(formula, index + 1, "group multiplier")
+    group = stack.pop()
+    target = stack[-1]
+    for symbol, count in group.items():
+        target[symbol] = target.get(symbol, 0) + count * multiplier
+    return next_index
+
+
+def _read_element(stack: list[dict[str, int]], formula: str, index: int) -> int:
+    symbol_start = index
+    index += 1
+    length = len(formula)
+    while index < length and formula[index].islower():
+        index += 1
+    symbol = formula[symbol_start:index]
+    if symbol not in ATOMIC_MASS:
+        raise FormulaError(f"unknown element {symbol!r} in {formula!r}")
+    count, next_index = _read_count(formula, index, "atom count")
+    stack[-1][symbol] = stack[-1].get(symbol, 0) + count
+    return next_index
+
+
 def parse_formula(formula: str) -> ParsedSpecies:
     if not formula or not formula.strip():
         raise FormulaError("formula must be non-empty")
@@ -70,49 +106,20 @@ def parse_formula(formula: str) -> ParsedSpecies:
     stack: list[dict[str, int]] = [{}]
     index = 0
     length = len(formula)
-
-    def current() -> dict[str, int]:
-        return stack[-1]
-
     while index < length:
         char = formula[index]
-        if char == "(" or char == "[":
+        if char in {"(", "["}:
             stack.append({})
             index += 1
-        elif char == ")" or char == "]":
-            if len(stack) == 1:
-                raise FormulaError(f"unbalanced closing bracket in {formula!r}")
-            index += 1
-            digits_start = index
-            while index < length and formula[index].isdigit():
-                index += 1
-            multiplier = int(formula[digits_start:index]) if digits_start < index else 1
-            if multiplier < 1:
-                raise FormulaError(f"zero group multiplier in {formula!r}")
-            group = stack.pop()
-            for symbol, count in group.items():
-                current()[symbol] = current().get(symbol, 0) + count * multiplier
+        elif char in {")", "]"}:
+            index = _merge_group(stack, formula, index)
         elif char.isupper():
-            symbol_start = index
-            index += 1
-            while index < length and formula[index].islower():
-                index += 1
-            symbol = formula[symbol_start:index]
-            if symbol not in ATOMIC_MASS:
-                raise FormulaError(f"unknown element {symbol!r} in {formula!r}")
-            digits_start = index
-            while index < length and formula[index].isdigit():
-                index += 1
-            count = int(formula[digits_start:index]) if digits_start < index else 1
-            if count < 1:
-                raise FormulaError(f"zero atom count in {formula!r}")
-            current()[symbol] = current().get(symbol, 0) + count
+            index = _read_element(stack, formula, index)
         else:
             raise FormulaError(f"unexpected character {char!r} in {formula!r}")
 
     if len(stack) != 1:
         raise FormulaError(f"unbalanced opening bracket in {formula!r}")
-
     counts = stack[0]
     if not counts:
         raise FormulaError(f"no elements parsed from {formula!r}")
@@ -152,13 +159,12 @@ def _element_matrix(species: list[str]) -> tuple[list[str], list[list[Fraction]]
     return elements, rows
 
 
-def _null_space_basis(matrix: list[list[Fraction]]) -> list[list[Fraction]]:
-    if not matrix:
-        return []
+def _rref_rational(
+    matrix: list[list[Fraction]],
+) -> tuple[list[list[Fraction]], list[int]]:
     rows = len(matrix)
     cols = len(matrix[0])
     work = [row[:] for row in matrix]
-
     pivot_columns: list[int] = []
     pivot_row = 0
     for col in range(cols):
@@ -168,15 +174,27 @@ def _null_space_basis(matrix: list[list[Fraction]]) -> list[list[Fraction]]:
         work[pivot_row], work[pivot] = work[pivot], work[pivot_row]
         divisor = work[pivot_row][col]
         work[pivot_row] = [value / divisor for value in work[pivot_row]]
-        for r in range(rows):
-            if r != pivot_row and work[r][col] != 0:
-                factor = work[r][col]
-                work[r] = [a - factor * b for a, b in zip(work[r], work[pivot_row], strict=False)]
+        _eliminate_column(work, pivot_row, col)
         pivot_columns.append(col)
         pivot_row += 1
         if pivot_row == rows:
             break
+    return work, pivot_columns
 
+
+def _eliminate_column(work: list[list[Fraction]], pivot_row: int, col: int) -> None:
+    pivot_values = work[pivot_row]
+    for r, row in enumerate(work):
+        if r != pivot_row and row[col] != 0:
+            factor = row[col]
+            work[r] = [a - factor * b for a, b in zip(row, pivot_values, strict=False)]
+
+
+def _null_space_basis(matrix: list[list[Fraction]]) -> list[list[Fraction]]:
+    if not matrix:
+        return []
+    cols = len(matrix[0])
+    work, pivot_columns = _rref_rational(matrix)
     free_columns = [c for c in range(cols) if c not in pivot_columns]
     basis: list[list[Fraction]] = []
     for free in free_columns:
@@ -188,46 +206,35 @@ def _null_space_basis(matrix: list[list[Fraction]]) -> list[list[Fraction]]:
     return basis
 
 
-def balance_equation(equation: str) -> list[str]:
-    reactants, products = split_arrow(equation)
-    all_species = reactants + products
-    _, matrix = _element_matrix(all_species)
-
-    basis = _null_space_basis(matrix)
-    if not basis:
-        raise FormulaError(f"no non-trivial balancing found for {equation!r}")
-
-    vector = basis[0]
+def _orient_null_vector(vector: list[Fraction], n_reactants: int, equation: str) -> list[Fraction]:
     if all(value == 0 for value in vector):
         raise FormulaError(f"degenerate null space for {equation!r}")
-
-    n_reactants = len(reactants)
-    reactant_part = vector[:n_reactants]
-    product_part = vector[n_reactants:]
-
-    first_nonzero_reactant = next((v for v in reactant_part if v != 0), None)
+    first_nonzero_reactant = next((v for v in vector[:n_reactants] if v != 0), None)
     if first_nonzero_reactant is None:
         raise FormulaError(f"every reactant has zero coefficient; check species in {equation!r}")
     if first_nonzero_reactant < 0:
         vector = [-value for value in vector]
-        reactant_part = vector[:n_reactants]
-        product_part = vector[n_reactants:]
-
-    if any(v <= 0 for v in reactant_part) or any(v >= 0 for v in product_part):
+    if any(v <= 0 for v in vector[:n_reactants]) or any(v >= 0 for v in vector[n_reactants:]):
         raise FormulaError(f"equation requires negative coefficient; check species in {equation!r}")
+    return [abs(value) for value in vector]
 
-    coefficients_as_fraction = [abs(value) for value in vector]
 
+def balance_equation(equation: str) -> list[str]:
+    reactants, products = split_arrow(equation)
+    _, matrix = _element_matrix(reactants + products)
+    basis = _null_space_basis(matrix)
+    if not basis:
+        raise FormulaError(f"no non-trivial balancing found for {equation!r}")
+
+    coefficients_as_fraction = _orient_null_vector(basis[0], len(reactants), equation)
     lcm_denominator = 1
     for value in coefficients_as_fraction:
         lcm_denominator = (
             lcm_denominator * value.denominator // _gcd(lcm_denominator, value.denominator)
         )
     coefficients = [int(value * lcm_denominator) for value in coefficients_as_fraction]
-
     if any(coefficient <= 0 for coefficient in coefficients):
         raise FormulaError(f"failed to balance {equation!r}")
-
     return [str(c) for c in coefficients]
 
 

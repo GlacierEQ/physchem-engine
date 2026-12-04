@@ -43,6 +43,55 @@ def test_cli_kinetics_thermo_and_orbit(capsys: pytest.CaptureFixture[str]) -> No
     orbit_data = json.loads(capsys.readouterr().out)
     assert abs(orbit_data["period_days"] - 365.256) < 0.05
 
+    assert (
+        main(
+            [
+                "eos",
+                "--tc",
+                "507.6",
+                "--pc",
+                "3025000",
+                "--omega",
+                "0.2975",
+                "--t",
+                "400",
+                "--p",
+                "1000000",
+            ]
+        )
+        == 0
+    )
+    eos_data = json.loads(capsys.readouterr().out)
+    assert eos_data["phase"] == "l/g"
+    assert abs(eos_data["liquid"]["molar_volume"] - 0.000156073) < 1e-6
+
+    assert main(["eyring", "--dh", "75000", "--ds", "-30", "--t", "298.15"]) == 0
+    eyring_data = json.loads(capsys.readouterr().out)
+    assert eyring_data["rate_constant"] > 0.0
+
+    assert (
+        main(
+            [
+                "propagate",
+                "--r0",
+                "7000000",
+                "-12124000",
+                "0",
+                "--v0",
+                "2667.9",
+                "4621.0",
+                "0",
+                "--tof",
+                "3600",
+                "--mu",
+                "3.986004418e14",
+            ]
+        )
+        == 0
+    )
+    prop_data = json.loads(capsys.readouterr().out)
+    assert abs(prop_data["position"][0] / 1000.0 - (-3297.77)) < 2.0
+
 
 def test_cli_invalid_input_returns_nonzero(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["mass", "NotAnElement99"]) == 2

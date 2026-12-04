@@ -3,6 +3,7 @@
 import math
 
 R_GAS = 8.31446261815324
+BOLTZMANN_OVER_PLANCK = 1.380649e-23 / 6.62607015e-34
 
 
 def arrhenius(
@@ -100,3 +101,34 @@ def michaelis_menten(
     if michaelis_constant <= 0.0:
         raise ValueError(f"michaelis_constant must be positive, got {michaelis_constant!r}")
     return float(vmax * substrate_concentration / (michaelis_constant + substrate_concentration))
+
+
+def eyring_rate(
+    delta_h_activation: float,
+    delta_s_activation: float,
+    temperature: float,
+    *,
+    transmission_coefficient: float = 1.0,
+    gas_constant: float = R_GAS,
+) -> float:
+    if temperature <= 0.0 or not math.isfinite(temperature):
+        raise ValueError(f"temperature must be finite and positive, got {temperature!r}")
+    if transmission_coefficient <= 0.0 or not math.isfinite(transmission_coefficient):
+        msg = (
+            "transmission_coefficient must be finite and positive, "
+            f"got {transmission_coefficient!r}"
+        )
+        raise ValueError(msg)
+    if gas_constant <= 0.0 or not math.isfinite(gas_constant):
+        raise ValueError(f"gas_constant must be finite and positive, got {gas_constant!r}")
+    if not (math.isfinite(delta_h_activation) and math.isfinite(delta_s_activation)):
+        raise ValueError("activation enthalpy and entropy must be finite")
+
+    exponent = delta_s_activation / gas_constant - delta_h_activation / (gas_constant * temperature)
+    if exponent < -700.0:
+        return 0.0
+    if exponent > 700.0:
+        return math.inf
+    return float(
+        transmission_coefficient * BOLTZMANN_OVER_PLANCK * temperature * math.exp(exponent)
+    )
