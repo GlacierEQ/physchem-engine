@@ -1,0 +1,88 @@
+[project]
+name = "physchem-engine"
+version = "0.1.0"
+description = "Verified physics and chemistry numerics: integration, kinetics, transport, and thermo."
+readme = "README.md"
+authors = [
+    { name = "GlacierEQ", email = "glacier.equilibrium@gmail.com" }
+]
+requires-python = ">=3.14"
+license = { text = "MIT" }
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.14",
+]
+
+[project.scripts]
+physchem-engine = "physchem_engine.cli:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.14",
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "ruff>=0.9",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "UP",   # pyupgrade
+    "N",    # pep8-naming
+    "RUF",  # ruff-specific
+    "PTH",  # pathlib
+    "C4",   # comprehensions
+    "SIM",  # simplify
+    "T20",  # no print() in library code
+]
+ignore = [
+    "SIM108",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["T20"]
+"src/physchem_engine/cli.py" = ["T20"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+warn_unreachable = true
+disallow_any_generics = true
+no_implicit_reexport = true
+show_error_codes = true
+
+[[tool.mypy.overrides]]
+module = "scipy.*"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers --strict-config -m 'not slow'"
+markers = [
+    "slow: long-running numerical convergence checks",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["physchem_engine"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 85
